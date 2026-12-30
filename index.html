@@ -37,6 +37,12 @@ button.on svg{opacity:1}
 #drawerTools button{justify-content:flex-start;padding:6px 9px;font-size:11.5px;border-radius:8px;color:#d1d1d6;background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08)}
 #drawerTools button:hover{color:#fff;background:rgba(255,255,255,.11)}
 #drawerTools button.on{color:#fff;background:rgba(255,255,255,.17);border-color:rgba(255,255,255,.26)}
+#qualRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px 9px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.09)}
+#qualRow>span{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#8e8e93}
+#qualSeg{display:flex;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:2px;gap:2px}
+#qualSeg button{padding:3px 9px;font-size:11px;border-radius:999px;border:none;background:transparent;color:#a1a1a6}
+#qualSeg button:hover{color:#fff;background:rgba(255,255,255,.08)}
+#qualSeg button.on{color:#fff;background:rgba(255,255,255,.2)}
 #list{overflow:auto;min-height:0;padding-right:2px}
 #list::-webkit-scrollbar,#info::-webkit-scrollbar{width:4px}
 #list::-webkit-scrollbar-thumb,#info::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:4px}
@@ -196,6 +202,14 @@ body.hud-off .panel,body.hud-off #topbar,body.hud-off #bottom,body.hud-off #hint
     <button id="shot" title="Save PNG screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 8h3l1.8-2.5h6.4L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8z"/><circle cx="12" cy="13.5" r="3.2"/></svg><span>Screenshot</span></button>
     <button id="tHud" title="Hide HUD (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5-9.5-6.5-9.5-6.5z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Hide HUD</span></button>
   </div>
+  <div id="qualRow">
+    <span>Quality</span>
+    <div id="qualSeg" role="group" aria-label="Graphics quality">
+      <button data-q="auto">Auto</button>
+      <button data-q="lite">Lite</button>
+      <button data-q="high">High</button>
+    </div>
+  </div>
   <div id="list"></div>
 </div>
 <div id="info" class="panel"><button id="close" aria-label="Close">×</button><div id="infoBody"></div></div>
@@ -274,8 +288,10 @@ const GALQ=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().make
 
 /* ================= RENDERER ================= */
 const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true,powerPreference:'high-performance'});
-const maxDPR=Math.min(devicePixelRatio,1.75);
+let maxDPR=Math.min(devicePixelRatio,1.75);
 let dpr=Math.min(devicePixelRatio,1.25);
+let enableBloom=true, qualityMode='auto', qualityTier='high', lowFpsStrikes=0;
+const scalablePoints=[];
 renderer.setPixelRatio(dpr);renderer.setSize(innerWidth,innerHeight);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.05;
@@ -287,7 +303,7 @@ const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableZoom=false;controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=0.08;controls.rotateSpeed=0.6;
 const sunLight=new THREE.PointLight(0xfff4e6,3.2,0,0);scene.add(sunLight);
 scene.add(new THREE.AmbientLight(0x8899bb,0.07));
-const uH={value:1}, uTime={value:0}, uDays={value:0}, uDpr={value:dpr};
+const uH={value:1}, uTime={value:0}, uDays={value:0}, uDpr={value:dpr}, uSteps={value:64}, uBhSteps={value:300};
 
 /* ================= 3D NOISE TEXTURE ================= */
 const N=64, nd=new Uint8Array(N*N*N);for(let i=0;i<nd.length;i++)nd[i]=rnd()*256;
@@ -301,7 +317,7 @@ float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+ve
 `;
 function shader(vs,fs,uniforms={},opts={}){
   return new THREE.ShaderMaterial({
-    uniforms:{uOpacity:{value:1},uNoise:{value:noiseTex},uTime,uH,uDays,uDpr,...uniforms},
+    uniforms:{uOpacity:{value:1},uNoise:{value:noiseTex},uTime,uH,uDays,uDpr,uSteps,uBhSteps,...uniforms},
     vertexShader:'#include <common>\n#include <logdepthbuf_pars_vertex>\n'+vs.replace(/}\s*$/,'\n#include <logdepthbuf_vertex>\n}'),
     fragmentShader:'#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uOpacity,uTime;\n'+fs.replace('void main(){','void main(){\n#include <logdepthbuf_fragment>\n'),
     transparent:true,depthWrite:false,...opts});
@@ -332,14 +348,17 @@ void main(){
 const PFS=`varying vec3 vC;varying float vA,vS;
 void main(){float d=length(gl_PointCoord-.5)*2.;if(d>1.)discard;vec2 q=abs(gl_PointCoord-.5)*2.;float a=(exp(-d*d*3.)*.8+exp(-d*d*18.)*.3)*(1.-d*d*d);
 a=mix(a,exp(-d*d*9.)+.12*exp(-d*3.)*(1.-d)+.5*(exp(-q.x*28.)+exp(-q.y*28.))*(1.-d)*(1.-d),vS);gl_FragColor=vec4(vC,a*vA*uOpacity);}`;
-function cloud(pos,col,size,{max=24,fixed=0,dark=false,alpha=1}={}){
+function cloud(pos,col,size,{max=24,fixed=0,dark=false,alpha=1,scalable=true}={}){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
   g.setAttribute('aColor',new THREE.BufferAttribute(new Float32Array(col),3));
   g.setAttribute('aSize',new THREE.BufferAttribute(new Float32Array(size),1));
   const m=shader(PVS,PFS,{uMax:{value:max},uFixed:{value:fixed}},dark?{}:ADD);
   m.userData.base=alpha;
-  const p=new THREE.Points(g,m);p.frustumCulled=false;return p;
+  const p=new THREE.Points(g,m);p.frustumCulled=false;
+  const cnt=Math.floor(pos.length/3);
+  if(scalable&&cnt>=6000)scalablePoints.push([g,cnt]);
+  return p;
 }
 
 /* ================= ENTITY SYSTEM ================= */
@@ -1012,14 +1031,15 @@ binary('Albireo',292.68,27.96,430,400,100000,[16,'#ffb660',5],[3,'#a9c2ff',3.2],
 /* ---- nebulae (ray-marched volumes) ---- */
 function nebula(kind){
   const m=shader(`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  `${NOISE} uniform vec3 uCam;varying vec3 vP;
+  `${NOISE} uniform vec3 uCam;uniform float uSteps;varying vec3 vP;
   float pillar(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r*(1.-.45*h+.5*smoothstep(.85,1.,h));}
   void main(){
     vec3 rd=normalize(vP-uCam);float b=dot(uCam,rd),c=dot(uCam,uCam)-1.;float h=b*b-c;if(h<0.)discard;h=sqrt(h);
-    float t0=max(-b-h,0.),t1=-b+h;float st=(t1-t0)/64.;
+    float t0=max(-b-h,0.),t1=-b+h;float st=(t1-t0)/uSteps;
     float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     vec3 col=vec3(0.);float T=1.;float t=t0+st*j;
     for(int i=0;i<64;i++){
+      if(float(i)>=uSteps)break;
       vec3 p=uCam+rd*t;float r=length(p);vec3 em=vec3(0.);float ab=0.;
       float edge=smoothstep(1.,.55,r);
       #if KIND==0
@@ -1103,7 +1123,7 @@ exotic('RX J1856.5−3754','Isolated neutron star',eq(284.15,-37.9).multiplyScal
 /* ---- black holes with geodesic ray-tracing ---- */
 function blackHole(){
   const m=shader(`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  `${NOISE} uniform vec3 uCam;varying vec3 vP;
+  `${NOISE} uniform vec3 uCam;uniform float uBhSteps;varying vec3 vP;
   float dn(float rr,float a){return fbm(vec3(cos(a)*3.2,sin(a)*3.2,rr*3.7))*.65+fbm(vec3(cos(a)*7.,sin(a)*7.,rr*5.))*.35;}
   vec3 stars(vec3 d){
     vec3 c=vec3(0.);
@@ -1121,11 +1141,13 @@ function blackHole(){
     vec3 col=vec3(0.);float a=0.;bool hole=false;
     float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     p+=v*j*.1;
+    float sMul=clamp(300./uBhSteps,1.,2.6);
     for(int i=0;i<300;i++){
+      if(float(i)>=uBhSteps)break;
       float r=length(p);
       if(r<1.02){hole=true;break;}
       if(r>R+.5&&dot(p,v)>0.)break;
-      float dt=clamp(.075*(r-.75),.022,1.8)*(.55+.45*smoothstep(0.,1.2,abs(r-1.5)));
+      float dt=clamp(.075*(r-.75),.022,1.8)*(.55+.45*smoothstep(0.,1.2,abs(r-1.5)))*sMul;
       vec3 acc=-1.5*h2*p/pow(r,5.);
       v+=acc*dt;vec3 np=p+v*dt;
       if(np.y*p.y<0.){
@@ -1306,7 +1328,7 @@ function filament(nodes,[i,j],radius){
   }
   for(const n of nodes){for(let k=0;k<40;k++){p.push(n.x+gauss()*2.4,n.y+gauss()*2.4,n.z+gauss()*2.4);c.push(1,.75,.55);s.push(.8+rnd()*1.4);}
     p.push(n.x,n.y,n.z);c.push(.8,.45,.6);s.push(14);}
-  const g=new THREE.Group().add(cloud(p,c,s,{max:7,alpha:.6}));
+  const g=new THREE.Group().add(cloud(p,c,s,{max:7,alpha:.6,scalable:false}));
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
   const ln=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x4a3a9a,transparent:true,opacity:.16,depthWrite:false,blending:THREE.AdditiveBlending}));ln.frustumCulled=false;g.add(ln);
   add({name:'Cosmic Web',cat:'Large-Scale Structure',type:'Dark-matter filaments and voids',radius:1.5e25,unit:1e24,group:g,anchor:new V3(),view:25.7,minD:1e22,fade:[23.6,24.8,28,29],label:[30,31],pri:1,
@@ -1516,7 +1538,7 @@ function toggleHud(){hudHidden=!hudHidden;document.body.classList.toggle('hud-of
 function setDrawer(open){$('drawer').classList.toggle('open',open);$('menuBtn').classList.toggle('on',open);if(open)setTourMenu(false);}
 function setTourMenu(open){$('tourMenu').classList.toggle('open',open);if(!tour)$('tour').classList.toggle('on',open);}
 function takeScreenshot(){
-  renderer.render(scene,camera);bloom();
+  renderer.render(scene,camera);if(enableBloom)bloom();
   const slug=focus.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const d=new Date();
   const a=document.createElement('a');
@@ -1536,6 +1558,33 @@ $('menuBtn').onclick=()=>setDrawer(!$('drawer').classList.contains('open'));
 $('now').onclick=()=>{days=(Date.now()-Date.UTC(2000,0,1,12))/864e5;rateIdx=5;$('speed').value=5;paused=false;updRate();};
 function updRate(){$('rate').textContent=paused?'paused':RATES[rateIdx][1];$('pause').textContent=paused?'▶':'❚❚';}
 updRate();
+function detectLowEnd(){
+  return (navigator.deviceMemory&&navigator.deviceMemory<=4)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+}
+function applyQualityTier(tier){
+  qualityTier=tier;
+  const lite=tier==='lite';
+  enableBloom=!lite;
+  maxDPR=lite?1.0:Math.min(devicePixelRatio,1.75);
+  dpr=lite?Math.min(devicePixelRatio,1.0):Math.min(devicePixelRatio,1.25);
+  uDpr.value=dpr;renderer.setPixelRatio(dpr);
+  uSteps.value=lite?28:64;
+  uBhSteps.value=lite?120:300;
+  const frac=lite?.45:1;
+  for(const [geo,cnt] of scalablePoints)geo.setDrawRange(0,Math.floor(cnt*frac));
+}
+function setQualityMode(mode,notify=true){
+  qualityMode=mode==='lite'||mode==='high'?mode:'auto';
+  lowFpsStrikes=0;
+  try{localStorage.setItem('cosmos_quality',qualityMode);}catch{}
+  document.querySelectorAll('#qualSeg button').forEach(b=>b.classList.toggle('on',b.dataset.q===qualityMode));
+  const tier=qualityMode==='auto'?(detectLowEnd()?'lite':'high'):qualityMode;
+  applyQualityTier(tier);
+  if(notify)toast(qualityMode==='auto'?`Quality: Auto (${tier})`:`Quality: ${tier[0].toUpperCase()+tier.slice(1)}`);
+}
+document.querySelectorAll('#qualSeg button').forEach(b=>b.onclick=()=>setQualityMode(b.dataset.q,true));
+try{const savedQ=localStorage.getItem('cosmos_quality');if(savedQ==='auto'||savedQ==='lite'||savedQ==='high')qualityMode=savedQ;}catch{}
+
 $('tLabels').onclick=ev=>{showLabels=!showLabels;ev.target.classList.toggle('on',showLabels);};
 $('tOrbits').onclick=ev=>{showOrbits=!showOrbits;ev.target.classList.toggle('on',showOrbits);};
 $('tConst').onclick=toggleConst;
@@ -2077,7 +2126,7 @@ function frame(){
   catPts.visible=catF>.01;
   if(catPts.visible){catPts.material.uniforms.uOpacity.value=catF*catPts.material.userData.base;catPts.scale.setScalar(1/D);catPts.position.copy(camT).multiplyScalar(-1/D);}
   renderer.render(scene,camera);
-  bloom();
+  if(enableBloom)bloom();
 
   // constellation & grid labels
   for(const c of constLabels){
@@ -2139,10 +2188,14 @@ function frame(){
     syncHash(dt);
   }
 
-  // adaptive resolution to hold 60 fps
+  // adaptive resolution to hold 60 fps (+ Auto quality fallback)
   frames++;fpsT+=dt;
   if(fpsT>1.5){
     const fps=frames/fpsT;frames=0;fpsT=0;
+    if(qualityMode==='auto'&&qualityTier==='high'){
+      if(fps<36){lowFpsStrikes++;if(lowFpsStrikes>=2){applyQualityTier('lite');toast('Switched to Lite quality for smoother FPS');return;}}
+      else lowFpsStrikes=0;
+    }
     let n=dpr;if(fps<48)n=Math.max(.6,dpr*.85);else if(fps>57)n=Math.min(maxDPR,dpr*1.07);
     if(Math.abs(n-dpr)>.02){dpr=n;uDpr.value=n;renderer.setPixelRatio(n);}
   }
@@ -2190,6 +2243,7 @@ function loadHash(){
 }
 
 updatePositions();
+setQualityMode(qualityMode,false);
 const hasCam=loadHash();
 camT.copy(focus.pos).add(offset);
 // open on Earth's day side when no hash camera direction is provided
