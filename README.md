@@ -1,26 +1,34 @@
 # cosmos
 
-Interactive 3D universe simulator built with Three.js `0.160.0` (vendored locally for 100% offline use). Explore from Earth and orbiting spacecraft out through the Solar System, dwarf planets, nearby stars, Messier nebulae & clusters, black holes, galaxies, and the observable universe.
+Interactive 3D universe simulator built with **Vite** and **Three.js `0.160.0`**, organized as clean ES modules with lazy-loaded binary textures. Explore from Earth and orbiting spacecraft out through the Solar System, dwarf planets, nearby stars, Messier nebulae & clusters, black holes, galaxies, and the observable universe.
 
 ## Run Locally
 
-Keep all folders together (`vendor/`, `data/`, and `textures/`) and serve over a local HTTP server (required for ES module import maps):
-
 ```powershell
-# PowerShell / any static server
-npx serve .
-# or Python
-python -m http.server 8080
+npm install
+npm run dev       # local dev server with HMR
+npm run build     # production build -> dist/
+npm run preview   # preview production build locally
 ```
 
-Then open `http://localhost:8080/` in a WebGL2-capable browser.
+## Project Structure
+- `index.html` — minimal HTML shell
+- `src/styles.css` — monochrome Pure Cinema HUD styling
+- `src/core/constants.js` — astronomical constants, orbital elements, planet & constellation definitions
+- `src/core/math.js` — coordinate transforms, Kepler solver, formatting helpers
+- `src/core/shaders.js` — shared GLSL shader chunks
+- `src/data/tours.js` — curated tour routes & size comparison presets
+- `src/ui/tours.js` — multi-tour picker, transport bar, and dynamic planet-system tours
+- `src/ui/compare.js` — true-proportional Size Comparison canvas modal
+- `src/main.js` — Three.js renderer, scene builders, lazy texture loader, Quality toggle, HUD & render loop
+- `public/data/catalog.js` & `public/textures/` — static catalog and lazy-loaded binary `.jpg`/`.png` textures
 
 ## Highlights
 - **Logarithmic scale** from planetary (`10⁶ m`) to observable universe (`10²⁷·¹ m`)
 - **Solar System & dwarf planets**: Mercury–Neptune (Saturn, Uranus & Neptune rings), Pluto, Ceres, triaxial Haumea, Makemake, Eris, major moons, Asteroid & Kuiper Belts, Oort Cloud, and 4 comets
 - **Spacecraft**: ISS (Earth orbit), JWST (Sun–Earth L2), Voyager 1 & Voyager 2 (live hyperbolic trajectories)
 - **Deep space**: 544 deduplicated HYG/Messier catalog objects with magnitude-scaled glow stars, layered nebulae & clusters, ray-marched nebulae & black holes (Sagittarius A*, Cygnus X-1, M87*), galaxies, clusters, and cosmic web
-- **Controls & tools**: Constellations (`C`), Ecliptic/Galactic grids (`G`), Size Comparison overlay, 23-stop Grand Tour with transport bar, Hide HUD (`H`), PNG Screenshot, live `Light time from Earth`, and shareable URL hash state
+- **Controls & tools**: Constellations (`C`), Ecliptic/Galactic grids (`G`), Size Comparison overlay, 7 curated tours (34-stop Grand Tour, Planets, Dwarfs, Moons, Spacecraft, Deep Space, Galaxies & Web) plus planet-system mini-tours, Quality toggle (`Auto` / `Lite` / `High`), Hide HUD (`H`), PNG Screenshot, live `Light time from Earth`, and shareable URL hash state
 
 ## Sources
 - HYG star database v4.1
