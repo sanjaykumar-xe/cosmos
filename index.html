@@ -123,11 +123,25 @@ button.on svg{opacity:1}
 .clb{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(220,220,228,.7);text-shadow:0 0 4px #000,0 0 6px #000;transform:translate(-50%,-50%);display:none}
 #toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(24,24,26,.84);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 18px;font-size:12px;letter-spacing:.06em;color:#f2f2f5;z-index:40;pointer-events:none;opacity:0;transition:opacity .35s}
 #toast.show{opacity:1}
-body.hud-off .panel,body.hud-off #topbar,body.hud-off #bottom,body.hud-off #hint,body.hud-off #labels,body.hud-off #earthBar,body.hud-off #tourBar{display:none!important}
-#tourBar{left:50%;bottom:108px;transform:translateX(-50%);padding:5px 8px;border-radius:999px;display:none;gap:6px;align-items:center;white-space:nowrap}
+body.hud-off .panel,body.hud-off #topbar,body.hud-off #bottom,body.hud-off #hint,body.hud-off #labels,body.hud-off #earthBar,body.hud-off #tourBar,body.hud-off #tourMenu{display:none!important}
+#tourBar{left:50%;bottom:108px;transform:translateX(-50%);padding:5px 10px 7px;border-radius:999px;display:none;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
 #tourBar button{border-radius:999px;border-color:transparent;padding:4px 8px}
-#tourBar span{min-width:156px;text-align:center;color:#f2f2f5;font-size:12px}
+#tourBar span{min-width:190px;text-align:center;color:#f2f2f5;font-size:12px}
+#tourBar b{color:#a1a1a6;font-weight:500;margin-right:4px}
 #tourBar small{color:#8e8e93;margin-left:5px}
+#tourProg{position:absolute;left:14px;right:14px;bottom:0;height:1.5px;background:rgba(255,255,255,.12);border-radius:999px;overflow:hidden;pointer-events:none}
+#tourProg i{display:block;height:100%;width:0%;background:rgba(255,255,255,.78)}
+#tourMenu{right:20px;bottom:60px;width:268px;padding:8px;border-radius:14px;opacity:0;transform:translateY(6px) scale(.985);pointer-events:none;z-index:14}
+#tourMenu.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+#tourMenu h4{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#8e8e93;padding:4px 8px 6px;font-weight:500}
+.tourOpt{width:100%;justify-content:space-between;text-align:left;padding:7px 9px;border-radius:9px;background:transparent;border:1px solid transparent;gap:10px}
+.tourOpt:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.1)}
+.tourOpt .tMeta{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
+.tourOpt .tMeta strong{font-size:12.5px;font-weight:500;color:#f2f2f5}
+.tourOpt .tMeta em{font-style:normal;font-size:10.5px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.tourOpt .tCount{font-size:10.5px;color:#a1a1a6;font-variant-numeric:tabular-nums;background:rgba(255,255,255,.07);border-radius:999px;padding:2px 7px;flex:0 0 auto}
+#tourSysBtn{background:transparent;border:none;padding:6px 4px;color:#aeaeb2;font-size:12.5px;border-radius:6px}
+#tourSysBtn:hover{background:transparent;color:#fff}
 #compare{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(10px);z-index:35;display:none;align-items:center;justify-content:center;padding:20px}
 #cmpCard{width:min(920px,96vw);background:rgba(22,22,24,.92);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:18px 20px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
 #cmpHead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -200,12 +214,17 @@ body.hud-off .panel,body.hud-off #topbar,body.hud-off #bottom,body.hud-off #hint
   <button id="tCompare" title="Compare sizes side-by-side"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 8l-3 3 3 3M4 11h11M17 16l3-3-3-3M20 13H9"/></svg><span class="lbl">Compare</span></button>
   <button id="tour" title="Start / stop Grand Tour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M10.2 9l5 3-5 3z" fill="currentColor" stroke="none"/></svg><span class="lbl" id="tourLbl">Grand Tour</span></button>
 </div>
+<div id="tourMenu" class="panel">
+  <h4>Choose a Tour</h4>
+  <div id="tourList"></div>
+</div>
 <div id="tourBar" class="panel">
   <button id="tourPrev" title="Previous stop">⏮</button>
   <span id="tourName"></span>
   <button id="tourPause" title="Pause/resume tour">❚❚</button>
   <button id="tourNext" title="Next stop">⏭</button>
   <button id="tourStop" title="Exit tour">×</button>
+  <div id="tourProg"><i id="tourProgFill"></i></div>
 </div>
 <div id="compare">
   <div id="cmpCard">
@@ -1481,8 +1500,9 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show')
 function toggleConst(){showConst=!showConst;$('tConst').classList.toggle('on',showConst);}
 function syncGridBtn(){const names=['Grid','Ecliptic','Galactic'];$('gridLbl').textContent=names[gridMode];$('tGrid').classList.toggle('on',gridMode>0);}
 function cycleGrid(){gridMode=(gridMode+1)%3;syncGridBtn();toast(gridMode===0?'Coordinate grid off':gridMode===1?'Ecliptic coordinate grid':'Galactic coordinate grid');}
-function toggleHud(){hudHidden=!hudHidden;document.body.classList.toggle('hud-off',hudHidden);$('tHud').classList.toggle('on',hudHidden);if(hudHidden){setDrawer(false);$('speedPop').classList.remove('open');toast('HUD hidden — press H to restore');}}
-function setDrawer(open){$('drawer').classList.toggle('open',open);$('menuBtn').classList.toggle('on',open);}
+function toggleHud(){hudHidden=!hudHidden;document.body.classList.toggle('hud-off',hudHidden);$('tHud').classList.toggle('on',hudHidden);if(hudHidden){setDrawer(false);setTourMenu(false);$('speedPop').classList.remove('open');toast('HUD hidden — press H to restore');}}
+function setDrawer(open){$('drawer').classList.toggle('open',open);$('menuBtn').classList.toggle('on',open);if(open)setTourMenu(false);}
+function setTourMenu(open){$('tourMenu').classList.toggle('open',open);if(!tour)$('tour').classList.toggle('on',open);}
 function takeScreenshot(){
   renderer.render(scene,camera);bloom();
   const slug=focus.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -1538,9 +1558,11 @@ function select(e){
   if(e.craft&&byName.Earth&&e!==byName.ISS)rows.push(['Distance from Earth',(e.pos.distanceTo(byName.Earth.pos)/AU).toFixed(3)+' AU']);
   if(byName.Earth&&e!==byName.Earth&&dist<1e15)rows.push(['Light time from Earth',fmtLightTime(e.pos.distanceTo(byName.Earth.pos))]);
   if(dist>1e15&&!rows.some(r=>r[0]==='Distance'))rows.push(['Distance from Sun',fmtLy(dist/LY)]);
-  $('infoBody').innerHTML=`<h2>${e.name}</h2><div class="type">${e.type}</div><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><p>${e.desc}</p><div class="infoActs"><button id="go">Fly here</button><button id="cmpBtn">Compare</button></div>`;
+  const sysTour=planetSystemTour(e);
+  $('infoBody').innerHTML=`<h2>${e.name}</h2><div class="type">${e.type}</div><table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><p>${e.desc}</p><div class="infoActs"><button id="go">Fly here</button><button id="cmpBtn">Compare</button>${sysTour?'<button id="tourSysBtn">Tour system</button>':''}</div>`;
   $('go').onclick=()=>{stopTour();flyTo(e);};
   $('cmpBtn').onclick=()=>openCompare(e);
+  if(sysTour)$('tourSysBtn').onclick=()=>startTour(sysTour);
   $('info').classList.add('open');
 }
 $('close').onclick=()=>$('info').classList.remove('open');
@@ -1572,29 +1594,68 @@ $('scale').oninput=ev=>zoomBy(+ev.target.value-targetLog);
   s.onclick=()=>{stopTour();if(who)flyTo(byName[who],l);else if(l>20&&l<23)flyTo(mw,l);else flyTo(byName.Sun,l);};$('ticks').appendChild(s);
 });
 
-/* grand tour */
-const TOUR=[['Earth'],['ISS'],['Moon'],['Jupiter'],['Saturn'],['Uranus'],['Neptune'],['Haumea'],['Voyager 1'],['Sun',9.45],['Sun',13.3],['Alpha Centauri'],['M8 – Lagoon Nebula'],['M13 – Great Hercules Cluster'],['Pillars of Creation'],['Orion Nebula'],['Crab Pulsar'],['Sagittarius A* (Gargantua view)'],['Milky Way'],['Andromeda (M31)'],['Virgo Cluster'],['Cosmic Web'],['Observable Universe']];
+/* curated tours + planet-wise system tours */
+const TOURS=[
+ {id:'grand',name:'Grand Tour',desc:'Everything from Earth to the horizon',dwell:6.5,stops:[
+  ['Earth'],['ISS'],['Moon'],['Mercury'],['Venus'],['Mars'],['Ceres'],['Jupiter'],['Io'],['Europa'],['Saturn'],['Titan'],['Uranus'],['Neptune'],['Triton'],['Pluto'],['Haumea'],['Makemake'],['Eris'],['Voyager 1'],['Sun',9.45],['Sun',13.3],['Alpha Centauri'],['M8 – Lagoon Nebula'],['M13 – Great Hercules Cluster'],['Pillars of Creation'],['Orion Nebula'],['Crab Pulsar'],['Sagittarius A* (Gargantua view)'],['Milky Way'],['Andromeda (M31)'],['Virgo Cluster'],['Cosmic Web'],['Observable Universe']]},
+ {id:'planets',name:'Planets Tour',desc:'Sun & all 8 planets in order',dwell:6.5,stops:[
+  ['Sun',9.45],['Mercury'],['Venus'],['Earth'],['Mars'],['Jupiter'],['Saturn'],['Uranus'],['Neptune'],['Sun',13.3]]},
+ {id:'dwarfs',name:'Dwarf Planets',desc:'Ceres & the distant Kuiper worlds',dwell:6.5,stops:[
+  ['Ceres'],['Pluto'],['Haumea'],['Makemake'],['Eris']]},
+ {id:'moons',name:'Moons Tour',desc:'Volcanic, icy & ringed-world moons',dwell:6.5,stops:[
+  ['Moon'],['Phobos'],['Io'],['Europa'],['Ganymede'],['Enceladus'],['Titan'],['Iapetus'],['Triton'],['Charon']]},
+ {id:'craft',name:'Spacecraft',desc:'ISS, JWST & the interstellar Voyagers',dwell:7,stops:[
+  ['ISS'],['JWST'],['Voyager 1'],['Voyager 2']]},
+ {id:'deep',name:'Deep Space',desc:'Stars, nebulae, pulsars & black holes',dwell:7,stops:[
+  ['Alpha Centauri'],['Sirius'],['Betelgeuse'],['M8 – Lagoon Nebula'],['M13 – Great Hercules Cluster'],['Pillars of Creation'],['Orion Nebula'],['Ring Nebula'],['Crab Nebula'],['Crab Pulsar'],['Cygnus X-1'],['Sagittarius A* (Gargantua view)']]},
+ {id:'galaxies',name:'Galaxies & Web',desc:'Local Group to the Cosmic Web',dwell:7,stops:[
+  ['Milky Way'],['Large Magellanic Cloud'],['Andromeda (M31)'],['Triangulum (M33)'],['Sombrero (M104)'],['Virgo Cluster'],['M87* black hole'],['Cosmic Web'],['Observable Universe']]}
+];
+function planetSystemTour(e){
+  const root=e?.parent||e;
+  if(!root||!root.body)return null;
+  const kids=entities.filter(x=>x.parent===root||(root.name==='Earth'&&x.l2));
+  if(!kids.length)return null;
+  const stops=[[root.name],...kids.map(k=>[k.name])];
+  return {id:'sys-'+root.name.toLowerCase(),name:root.name+' System',desc:stops.length+' bodies',dwell:6.5,stops};
+}
 const tourStopTarget=st=>byName[st[0]]||findCatalog(st[0],true);
+function renderTourMenu(){
+  const list=$('tourList');list.innerHTML='';
+  for(const t of TOURS){
+    const b=document.createElement('button');b.className='tourOpt';
+    b.innerHTML=`<span class="tMeta"><strong>${t.name}</strong><em>${t.desc}</em></span><span class="tCount">${t.stops.length}</span>`;
+    b.onclick=()=>startTour(t);
+    list.appendChild(b);
+  }
+}
+renderTourMenu();
+function startTour(t){
+  setTourMenu(false);setDrawer(false);
+  tour={name:t.name,stops:t.stops,i:0,wait:0,paused:false,dwell:t.dwell||6.5};
+  goTourStop(0);
+}
 function syncTourBar(){
   const on=!!tour;
   $('tour').classList.toggle('on',on);
   $('tourLbl').textContent=on?'Stop':'Grand Tour';
   $('tourBar').style.display=on&&!hudHidden?'flex':'none';
   if(on){
-    const label=TOUR[tour.i][0].replace(' (Gargantua view)','');
-    $('tourName').innerHTML=`${label}<small>(${tour.i+1}/${TOUR.length})</small>`;
+    const label=tour.stops[tour.i][0].replace(' (Gargantua view)','');
+    $('tourName').innerHTML=`<b>${tour.name} ·</b>${label}<small>(${tour.i+1}/${tour.stops.length})</small>`;
     $('tourPause').textContent=tour.paused?'▶':'❚❚';
+    $('tourProgFill').style.width=clamp(tour.wait/tour.dwell*100,0,100).toFixed(1)+'%';
   }
 }
 function stopTour(){tour=null;syncTourBar();}
 function goTourStop(idx){
   if(!tour)return;
-  tour.i=(idx+TOUR.length)%TOUR.length;tour.wait=0;
-  const st=TOUR[tour.i],target=tourStopTarget(st);
+  tour.i=(idx+tour.stops.length)%tour.stops.length;tour.wait=0;
+  const st=tour.stops[tour.i],target=tourStopTarget(st);
   if(target)flyTo(target,st[1]);
   syncTourBar();
 }
-$('tour').onclick=()=>{if(tour){stopTour();return;}tour={i:0,wait:0,paused:false,dwell:5.5};goTourStop(0);};
+$('tour').onclick=()=>{if(tour){stopTour();return;}setTourMenu(!$('tourMenu').classList.contains('open'));};
 $('tourPrev').onclick=()=>goTourStop(tour?tour.i-1:0);
 $('tourNext').onclick=()=>goTourStop(tour?tour.i+1:0);
 $('tourPause').onclick=()=>{if(!tour)return;tour.paused=!tour.paused;syncTourBar();};
@@ -1705,7 +1766,7 @@ const dom=renderer.domElement;
 dom.addEventListener('wheel',ev=>{ev.preventDefault();const k=ev.deltaMode===1?33:1;zoomBy(clamp(ev.deltaY*k,-240,240)*.0016);},{passive:false});
 const ptr=new Map();let down=null,pinch=0;
 dom.addEventListener('contextmenu',e=>e.preventDefault());
-dom.addEventListener('pointerdown',ev=>{ptr.set(ev.pointerId,[ev.clientX,ev.clientY]);down={x:ev.clientX,y:ev.clientY,t:performance.now(),b:ev.button,multi:ptr.size>1};$('search').blur();setDrawer(false);$('speedPop').classList.remove('open');$('rateBtn').classList.remove('on');});
+dom.addEventListener('pointerdown',ev=>{ptr.set(ev.pointerId,[ev.clientX,ev.clientY]);down={x:ev.clientX,y:ev.clientY,t:performance.now(),b:ev.button,multi:ptr.size>1};$('search').blur();setDrawer(false);setTourMenu(false);$('speedPop').classList.remove('open');$('rateBtn').classList.remove('on');});
 addEventListener('pointermove',ev=>{
   const p=ptr.get(ev.pointerId);if(!p)return;const dx=ev.clientX-p[0],dy=ev.clientY-p[1];ptr.set(ev.pointerId,[ev.clientX,ev.clientY]);
   if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoomBy(Math.log10(pinch/d)*1.8);pinch=d;}
@@ -1726,7 +1787,7 @@ addEventListener('keydown',ev=>{
   if(ev.code==='KeyH'){toggleHud();return;}
   if(ev.code==='KeyC'){toggleConst();return;}
   if(ev.code==='KeyG'){cycleGrid();return;}
-  if(ev.key==='Escape'){if($('compare').style.display==='flex'){closeCompare();return;}if($('drawer').classList.contains('open')){setDrawer(false);return;}if($('speedPop').classList.contains('open')){$('speedPop').classList.remove('open');$('rateBtn').classList.remove('on');return;}}
+  if(ev.key==='Escape'){if($('compare').style.display==='flex'){closeCompare();return;}if($('tourMenu').classList.contains('open')){setTourMenu(false);return;}if($('drawer').classList.contains('open')){setDrawer(false);return;}if($('speedPop').classList.contains('open')){$('speedPop').classList.remove('open');$('rateBtn').classList.remove('on');return;}}
   keys.add(ev.code);
 });
 addEventListener('keyup',ev=>keys.delete(ev.code));addEventListener('blur',()=>keys.clear());
@@ -1883,7 +1944,8 @@ function frame(){
     camT.copy(focus.pos).add(offset);
   }
   if(tour&&!flight){controls.autoRotate=true;controls.autoRotateSpeed=1.0;
-    if(!tour.paused){tour.wait+=dt;if(tour.wait>tour.dwell)goTourStop(tour.i+1);}}
+    if(!tour.paused){tour.wait+=dt;if(tour.wait>tour.dwell)goTourStop(tour.i+1);}
+    $('tourProgFill').style.width=clamp(tour.wait/tour.dwell*100,0,100).toFixed(1)+'%';}
   if(!tour)controls.autoRotate=false;
   controls.update();
   camera.position.normalize();camera.lookAt(0,0,0);camera.updateMatrixWorld();
