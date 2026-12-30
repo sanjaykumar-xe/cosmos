@@ -595,13 +595,25 @@ float ringD(float r){ // radius in Saturn radii
 }
 `;
 
-const TEX_FILES=['Earth','EarthB','EarthN','EarthR','EarthH','Moon','Jupiter','Saturn','Mars','Mercury','Uranus','Neptune','Pluto'];
-const HAVE=new Set(TEX_FILES);
-const waiting={};
+const TEX_SRC={Earth:'Earth.jpg',EarthB:'EarthB.png',EarthN:'EarthN.jpg',EarthR:'EarthR.jpg',EarthH:'EarthH.jpg',Moon:'Moon.jpg',Jupiter:'Jupiter.jpg',Saturn:'Saturn.jpg',Mars:'Mars.jpg',Mercury:'Mercury.jpg',Uranus:'Uranus.jpg',Neptune:'Neptune.jpg',Pluto:'Pluto.jpg'};
+const HAVE=new Set(Object.keys(TEX_SRC));
+const waiting={},texRequested=new Set();
 function realMap(k,srgb=true){const c=document.createElement('canvas');c.width=c.height=1;const g=c.getContext('2d');
   const fill={EarthB:null,EarthN:'#000',EarthH:'#777',EarthR:'#fff'}[k];if(fill!==null){g.fillStyle=fill||'#555';g.fillRect(0,0,1,1);}
   const t=new THREE.Texture(c);t.needsUpdate=true;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.anisotropy=16;waiting[k]=t;return t;}
-window.TEX=(k,u)=>{const i=new Image();i.onload=()=>{const t=waiting[k];delete waiting[k];if(!t)return;t.dispose();t.image=i;t.needsUpdate=true;};i.onerror=()=>{delete waiting[k];};i.src=u;};
+function loadTex(k){
+  if(texRequested.has(k)||!waiting[k]||!TEX_SRC[k])return;
+  texRequested.add(k);
+  const i=new Image();i.decoding='async';
+  i.onload=()=>{const t=waiting[k];delete waiting[k];if(!t)return;t.dispose();t.image=i;t.needsUpdate=true;};
+  i.onerror=()=>{delete waiting[k];};
+  i.src='textures/'+TEX_SRC[k];
+}
+function ensureTex(name){
+  if(!HAVE.has(name))return;
+  loadTex(name);
+  if(name==='Earth')['EarthB','EarthN','EarthR','EarthH'].forEach(loadTex);
+}
 const uBorders={value:1};
 const planets=[];
 function planet(o){
@@ -1533,7 +1545,7 @@ $('shot').onclick=takeScreenshot;
 
 const floorLog=()=>Math.log10(focus.minD);
 function flyTo(e,view){
-  select(e);
+  select(e);ensureTex(e.name);
   const from=camT.clone(), l0=logD, l1=clamp(view??e.view,Math.log10(e.minD),27.1);
   const dist=from.distanceTo(e.pos);
   const moving=dist>Math.pow(10,Math.min(l0,l1))*.02;
@@ -1550,7 +1562,7 @@ function zoomBy(d){stopTour();stopFlight();targetLog=clamp(targetLog+d,floorLog(
 const C_LIGHT=299792458;
 function fmtLightTime(m){const s=m/C_LIGHT;return s<60?s.toFixed(s<10?2:1)+' sec':s<3600?(s/60).toFixed(1)+' min':s<86400?(s/3600).toFixed(2)+' hr':s<86400*30?(s/86400).toFixed(2)+' days':fmtLy(m/LY);}
 function select(e){
-  selected=e;
+  selected=e;ensureTex(e.name);
   const dist=e.pos.length();
   let rows=e.facts.slice();
   if(e.el&&!e.comet)rows.push(['Distance from Sun',(e.pos.length()/AU).toFixed(3)+' AU']);
@@ -1879,9 +1891,7 @@ addEventListener('keydown',e=>{if(e.key==='b'&&!/INPUT|TEXTAREA/.test(e.target.t
 const dl=document.createElement('datalist');dl.id='catNames';
 [...labelled,...CAT.map(o=>({name:o.n}))].forEach(e=>{const o=document.createElement('option');o.value=e.name;dl.append(o);});
 document.body.append(dl);$('search').setAttribute('list','catNames');
-// textures stream in after the scene is already running
-for(const k of TEX_FILES){
-  const el=document.createElement('script');el.src='textures/'+k+'.js';el.async=false;el.onerror=()=>{delete waiting[k];};document.body.append(el);}
+// binary textures lazy-load on demand via ensureTex() when focused, selected, or clearly visible
 
 /* ================= MAIN LOOP ================= */
 const clock=new THREE.Clock();
@@ -2000,10 +2010,12 @@ function frame(){
       if(v){e.orbitG.position.copy(e.parent.pos).sub(camT).divideScalar(D);e.orbitG.scale.setScalar(1/D);}
     }
     if(!e.group.visible)continue;
+    const appPx=e.radius/D/Math.max(e.group.position.distanceTo(camera.position),1e-9)*pxPer;
+    if(appPx>8)ensureTex(e.name);
     const P=e.P,spin=(days*24/(P.spinH||24))%1*6.283185;
     P.mesh.rotation.y=spin;
     if(e.name==='Earth'){P.mesh.rotation.y=((280.46061837+360.98564736629*days)%360)*DEG;const drift=(days*.03)%1;P.clouds.rotation.y=P.mesh.rotation.y+drift*6.283185;P.off.value=drift;}
-    const geo=e.radius/D*pxPer>60?sphereHi:sphereLo;
+    const geo=appPx>60?sphereHi:sphereLo;
     if(P.mesh.geometry!==geo){P.mesh.geometry=geo;if(P.clouds)P.clouds.geometry=geo;}
     if(P.atm||P.rings){
       e.group.updateMatrixWorld(true);
@@ -2059,7 +2071,7 @@ function frame(){
   // ray-marched objects need the camera in local space
   for(const {mesh,e} of localShaders){if(e.group.visible){mesh.updateWorldMatrix(true,false);localCam(mesh,mesh.material.uniforms.uCam);}}
 
-  earthBar.style.display=!hudHidden&&focus===byName.Earth?'flex':'none';
+  earthBar.style.display=!hudHidden&&focus===byName.Earth&&byName.Earth.group.visible&&logD<9.0?'flex':'none';
   $('tourBar').style.display=tour&&!hudHidden?'flex':'none';
   const catF=smooth(15.3,16.2,logD)*(1-smooth(22.8,24,logD));
   catPts.visible=catF>.01;
